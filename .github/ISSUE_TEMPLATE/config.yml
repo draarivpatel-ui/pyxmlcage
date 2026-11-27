@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security reports
+    url: https://github.com/draarivpatel-ui/pyxmlcage/security/advisories/new
+    about: Use private vulnerability reporting for exploitable issues. Do not include a payload in a public issue.

@@ -1,0 +1,35 @@
+name: Bug report
+description: Report incorrect parsing, auditing, serialization, or CLI behavior
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include a reproducible exploit for an undisclosed vulnerability. Use private vulnerability reporting instead.
+  - type: input
+    id: version
+    attributes:
+      label: pyxmlcage version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: 3.11
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include stable error codes and a minimal safe reproducer when possible.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options used
+      description: List nondefault parser, serializer, or CLI options.

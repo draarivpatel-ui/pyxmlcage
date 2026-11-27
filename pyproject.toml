@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyxmlcage"
+version = "1.0.0"
+description = "Zero-dependency XML 1.0 security parser, pre-parse threat auditor, safe serializer, and ElementTree bridge"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "draarivpatel-ui contributors" }]
+keywords = [
+    "billion-laughs",
+    "cwe-611",
+    "cwe-776",
+    "dtd",
+    "security",
+    "serializer",
+    "xinclude",
+    "xml",
+    "xml-parser",
+    "xxe",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing :: Markup :: XML",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.scripts]
+pyxmlcage = "pyxmlcage.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/draarivpatel-ui/pyxmlcage"
+Repository = "https://github.com/draarivpatel-ui/pyxmlcage"
+Issues = "https://github.com/draarivpatel-ui/pyxmlcage/issues"
+Documentation = "https://github.com/draarivpatel-ui/pyxmlcage#readme"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pyxmlcage*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+pyxmlcage = ["py.typed"]

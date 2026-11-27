@@ -1,0 +1,9 @@
+include LICENSE
+include README.md
+include CONTRIBUTING.md
+include SECURITY.md
+recursive-include docs *.md
+recursive-include src/pyxmlcage py.typed
+recursive-exclude .github *
+global-exclude __pycache__
+global-exclude *.py[co]
