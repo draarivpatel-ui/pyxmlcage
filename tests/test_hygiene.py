@@ -131,7 +131,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         content = read_text_file(".github/workflows/publish.yml")
         self.assertIn("id-token: write", content)
         self.assertIn("name: pypi", content)
-        self.assertIn("pypa/gh-action-pypi-publish@release/v1", content)
+        self.assertIn("pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086", content)
         self.assertNotIn("PYPI_TOKEN", content)
         self.assertNotIn("password:", content)
 

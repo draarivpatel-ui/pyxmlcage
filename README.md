@@ -1,5 +1,7 @@
 # pyxmlcage
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/draarivpatel-ui/pyxmlcage/badge)](https://scorecard.dev/viewer/?uri=github.com/draarivpatel-ui/pyxmlcage)
+
 `pyxmlcage` is a production-grade, zero-runtime-dependency Python 3.9+ XML 1.0
 security parser, pre-parse threat auditor, safe serializer, and safe
 `xml.etree.ElementTree` bridge. It is built for services that accept SAML,
