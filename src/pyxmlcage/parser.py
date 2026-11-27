@@ -37,6 +37,8 @@ _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _ENCODING_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*$")
 _PERCENT_RE = re.compile(r"%([0-9A-Fa-f]{2})")
 _SCHEMA_SPACE_RE = re.compile(r"[ \t\r\n]+")
+_ASCII_C0_OR_SPACE = "".join(chr(value) for value in range(0x21))
+_MAX_PERCENT_DECODE_PASSES = 8
 
 
 @dataclass
@@ -866,34 +868,29 @@ def dataclass_replace(instance: XmlAttribute, **changes: Any) -> XmlAttribute:
     return XmlAttribute(**values)
 
 
-def _is_unreserved_uri_byte(value: int) -> bool:
-    return (
-        0x41 <= value <= 0x5A
-        or 0x61 <= value <= 0x7A
-        or 0x30 <= value <= 0x39
-        or value in (0x2D, 0x2E, 0x5F, 0x7E)
-    )
-
-
 def _normalize_schema_uri_reference(value: str) -> str:
-    def replace(match: re.Match) -> str:
-        byte = int(match.group(1), 16)
-        return chr(byte) if _is_unreserved_uri_byte(byte) else match.group(0)
-
-    normalized = _PERCENT_RE.sub(replace, value.strip())
-
-    # RFC 3986 equivalence decoding covers unreserved bytes. Some downstream
-    # consumers incorrectly decode reserved ASCII bytes before routing a schema
-    # hint, so detect that interpretation conservatively as well. This does not
-    # make an inert same-directory name external; it only reveals delimiters in
-    # traversal and scheme smuggling forms such as '..%2f' or 'http%3a//'.
     def conservative_replace(match: re.Match) -> str:
         byte = int(match.group(1), 16)
         if byte < 0x80:
             return chr(byte)
         return match.group(0)
 
-    return _PERCENT_RE.sub(conservative_replace, normalized)
+    # RFC 3986 equivalence decoding covers unreserved bytes. Some downstream
+    # consumers incorrectly decode reserved ASCII bytes before routing a schema
+    # hint, so detect that interpretation conservatively as well. Decode to a
+    # fixed point because each '%' can itself be percent-encoded. If an input
+    # is still changing after a small bounded number of passes, treat it as a
+    # hostile absolute reference rather than guessing how far a downstream
+    # consumer will decode it.
+    normalized = value.strip()
+    for _pass in range(_MAX_PERCENT_DECODE_PASSES):
+        decoded = _PERCENT_RE.sub(conservative_replace, normalized)
+        if decoded == normalized:
+            break
+        normalized = decoded
+    else:
+        return "/"
+    return normalized.strip(_ASCII_C0_OR_SPACE)
 
 
 def _is_external_schema_reference(value: str) -> bool:
@@ -1157,7 +1154,13 @@ def _parse_processing_instruction(ctx: _Context) -> XmlProcessingInstruction:
     target = _read_name(ctx)
     if target is None:
         _fail(ERROR["MALFORMED_XML"], "processing instruction target is missing", {"position": target_position})
-    validate_qname_or_fail(target, target_position, ctx.options, "processing instruction target")
+    target_parts = validate_qname_or_fail(target, target_position, ctx.options, "processing instruction target")
+    if target_parts[0] is not None:
+        _fail(
+            ERROR["MALFORMED_XML"],
+            "processing instruction target must be an NCName without a namespace prefix",
+            {"position": target_position, "name": target},
+        )
     if (
         ctx.pos < len(ctx.text)
         and not _is_xml_whitespace_unit(ord(ctx.text[ctx.pos]))
@@ -1442,6 +1445,17 @@ def parse_xml_text(
     return document_node, working_stats
 
 
+def _bytes_input_nbytes(input_data: Any) -> Optional[int]:
+    if isinstance(input_data, (bytes, bytearray)):
+        return len(input_data)
+    if isinstance(input_data, memoryview):
+        try:
+            return input_data.nbytes
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def _normalize_bytes_input(input_data: Any) -> Optional[bytes]:
     if isinstance(input_data, bytes):
         return input_data
@@ -1479,17 +1493,20 @@ def _looks_like_utf16_or_utf32(data: bytes) -> bool:
 def decode_xml_bytes(input_data: Any, options: XmlCageOptions) -> Tuple[str, int]:
     if isinstance(input_data, str):
         _fail(ERROR["INVALID_INPUT"], "parse_safe_xml_bytes expects bytes, not a string")
-    data = _normalize_bytes_input(input_data)
-    if data is None:
+    byte_count = _bytes_input_nbytes(input_data)
+    if byte_count is None:
         _fail(ERROR["INVALID_INPUT"], "expected bytes, bytearray, or memoryview")
-    if len(data) > options.max_bytes:
+    if byte_count > options.max_bytes:
         error = XmlCageError(
             ERROR["MAX_BYTES"],
             "maximum XML byte length exceeded",
-            {"limit": options.max_bytes, "actual": len(data)},
+            {"limit": options.max_bytes, "actual": byte_count},
         )
-        error.stats = _empty_stats_with_bytes(len(data)).snapshot()
+        error.stats = _empty_stats_with_bytes(byte_count).snapshot()
         raise error
+    data = _normalize_bytes_input(input_data)
+    if data is None:
+        _fail(ERROR["INVALID_INPUT"], "expected bytes, bytearray, or memoryview")
     if _looks_like_utf16_or_utf32(data):
         error = XmlCageError(ERROR["INVALID_UTF8"], "input has a UTF-16 or UTF-32 byte pattern; UTF-8 bytes are required")
         error.stats = _empty_stats_with_bytes(len(data)).snapshot()
@@ -1559,9 +1576,9 @@ def _add_error_finding(
 def _fallback_stats_for_input(input_data: Any) -> _Stats:
     if isinstance(input_data, str):
         return _empty_stats_with_bytes(utf8_byte_length(input_data))
-    data = _normalize_bytes_input(input_data)
-    if data is not None:
-        return _empty_stats_with_bytes(len(data))
+    byte_count = _bytes_input_nbytes(input_data)
+    if byte_count is not None:
+        return _empty_stats_with_bytes(byte_count)
     return _empty_stats()
 
 
@@ -1580,7 +1597,7 @@ def audit_xml(input_data: Any, options: Any = None, **overrides: Any) -> XmlCage
             error_stats = getattr(error, "stats", None)
             if isinstance(error_stats, XmlCageStats):
                 stats = _Stats(**error_stats.to_dict())
-    elif _normalize_bytes_input(input_data) is not None:
+    elif _bytes_input_nbytes(input_data) is not None:
         try:
             text, byte_count = decode_xml_bytes(input_data, normalized)
             prepared = (_normalize_xml_text(text), byte_count)

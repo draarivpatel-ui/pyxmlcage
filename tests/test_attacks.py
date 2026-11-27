@@ -422,6 +422,30 @@ class FocusedAttackBehaviorTests(unittest.TestCase):
         xml = '<!-- <!DOCTYPE evil [<!ENTITY x SYSTEM "file:///x">]> --><r/>'
         self.assertTrue(audit_xml(xml).safe)
 
+    def test_repeated_percent_encoded_schema_traversal_is_rejected(self):
+        for location in (
+            "%252e%252e%252fsecret.xsd",
+            "%252e%252e/secret.xsd",
+            "%25252e%25252e/secret.xsd",
+        ):
+            with self.subTest(location=location):
+                xml = '<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="%s"/>' % location
+                assert_report_has_code(self, audit_xml(xml), ERROR["EXTERNAL_SCHEMA_FORBIDDEN"])
+
+    def test_repeated_percent_encoded_schema_scheme_is_rejected(self):
+        xml = '<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="%2568%2574%2574%2570://example.test/x"/>'
+        assert_report_has_code(self, audit_xml(xml), ERROR["EXTERNAL_SCHEMA_FORBIDDEN"])
+
+    def test_percent_encoded_edge_whitespace_does_not_hide_schema_scheme_or_traversal(self):
+        for location in ("%20http://example.test/x", "%09https://example.test/x", "%20%20../secret.xsd"):
+            with self.subTest(location=location):
+                xml = '<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="%s"/>' % location
+                assert_report_has_code(self, audit_xml(xml), ERROR["EXTERNAL_SCHEMA_FORBIDDEN"])
+
+    def test_reserved_percent_space_inside_relative_schema_remains_inert(self):
+        xml = '<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema%20file.xsd"/>'
+        self.assertTrue(audit_xml(xml).safe)
+
 
 if __name__ == "__main__":
     unittest.main()

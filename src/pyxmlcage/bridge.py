@@ -7,6 +7,7 @@ from typing import List, Optional
 from .errors import XMLCAGE_ERROR_CODES as ERROR
 from .errors import XmlCageError
 from .model import XmlCData, XmlComment, XmlDocument, XmlElement, XmlProcessingInstruction, XmlText
+from .parser import XML_NAMESPACE, is_ncname, split_qname
 from .serializer import assert_escapable_string
 
 XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/"
@@ -29,22 +30,62 @@ def _validate_export_string(value: str, label: str) -> None:
         raise XmlCageError(error.code, label + " " + error.reason, error.details) from None
 
 
+def _validate_export_name(value: object, label: str) -> None:
+    if not isinstance(value, str) or not value:
+        _fail(ERROR["INVALID_INPUT"], label + " must be a non-empty string")
+    parts = split_qname(value)
+    if parts is None or not is_ncname(parts[1]) or (parts[0] is not None and not is_ncname(parts[0])):
+        _fail(ERROR["INVALID_INPUT"], label + " is not a valid XML qualified name")
+
+
+def _validate_export_namespace(value: Optional[str], label: str) -> None:
+    if value is None:
+        return
+    _validate_export_string(value, label)
+    for character in value:
+        codepoint = ord(character)
+        if codepoint <= 0x20 or character in ('"', "'", "<", ">"):
+            _fail(ERROR["INVALID_INPUT"], label + " contains whitespace, a control character, or markup")
+
+
 def _make_et_element(source: XmlElement) -> ET.Element:
     _validate_export_string(source.name, "element name")
-    tag = _clark_name(source.namespace_uri, source.local_name, source.name)
+    _validate_export_name(source.name, "element name")
+    _validate_export_namespace(source.namespace_uri, "element namespace URI")
+    element_parts = split_qname(source.name)
+    element_namespace = source.namespace_uri
+    if element_parts is not None and element_parts[0] == "xml" and element_namespace is None:
+        element_namespace = XML_NAMESPACE
+    if element_parts is not None and element_parts[0] is not None and element_namespace is None:
+        _fail(ERROR["INVALID_INPUT"], "prefixed element name has no namespace URI in the validated tree")
+    if source.local_name is not None and not is_ncname(source.local_name):
+        _fail(ERROR["INVALID_INPUT"], "element local name is not a valid XML NCName")
+    tag = _clark_name(element_namespace, source.local_name, source.name)
     target = ET.Element(tag)
     metadata = {attribute.name: attribute for attribute in source.attribute_list}
+    seen_attribute_keys = set()
     for name, value in source.attributes.items():
+        _validate_export_name(name, "attribute name")
         if name == "xmlns" or name.startswith("xmlns:"):
             continue
         attribute = metadata.get(name)
         if attribute is not None and attribute.namespace_uri == XMLNS_NAMESPACE:
             continue
-        _validate_export_string(name, "attribute name")
         _validate_export_string(value, "attribute value")
         namespace_uri = attribute.namespace_uri if attribute is not None else None
-        local_name = attribute.local_name if attribute is not None else None
+        local_name = attribute.local_name if attribute is not None else split_qname(name)[1]
+        if not is_ncname(local_name):
+            _fail(ERROR["INVALID_INPUT"], "attribute local name is not a valid XML NCName")
+        name_parts = split_qname(name)
+        if name_parts is not None and name_parts[0] == "xml" and namespace_uri is None:
+            namespace_uri = XML_NAMESPACE
+        if name_parts is not None and name_parts[0] is not None and namespace_uri is None:
+            _fail(ERROR["INVALID_INPUT"], "prefixed attribute name has no namespace URI in the validated tree")
+        _validate_export_namespace(namespace_uri, "attribute namespace URI")
         key = _clark_name(namespace_uri, local_name, name)
+        if key in seen_attribute_keys:
+            raise XmlCageError(ERROR["DUPLICATE_ATTRIBUTE"], "duplicate attribute after namespace resolution", {"attribute": name})
+        seen_attribute_keys.add(key)
         target.set(key, value)
     return target
 
@@ -92,10 +133,12 @@ def to_element_tree(document: object) -> ET.Element:
 
     root_target = _make_et_element(source_root)
     stack: List[_Frame] = [_Frame(source_root, root_target)]
+    active = {id(source_root)}
     while stack:
         frame = stack[-1]
         children = frame.source.children
         if frame.index >= len(children):
+            active.discard(id(frame.source))
             stack.pop()
             continue
         child = children[frame.index]
@@ -107,20 +150,33 @@ def to_element_tree(document: object) -> ET.Element:
             _append_text(frame, child.value)
             continue
         if isinstance(child, XmlElement):
+            if id(child) in active:
+                _fail(ERROR["CYCLE_DETECTED"], "cyclic XML element graph detected")
             child_target = _make_et_element(child)
             frame.target.append(child_target)
             frame.last_child = child_target
+            active.add(id(child))
             stack.append(_Frame(child, child_target))
             continue
         if isinstance(child, XmlComment):
             _validate_export_string(child.value, "comment value")
+            if "--" in child.value or child.value.endswith("-"):
+                _fail(ERROR["INVALID_INPUT"], "comment value must not contain a double hyphen or end with a hyphen")
             child_target = ET.Comment(child.value)
             frame.target.append(child_target)
             frame.last_child = child_target
             continue
         if isinstance(child, XmlProcessingInstruction):
             _validate_export_string(child.target, "processing instruction target")
+            _validate_export_name(child.target, "processing instruction target")
+            target_parts = split_qname(child.target)
+            if target_parts is not None and target_parts[0] is not None:
+                _fail(ERROR["INVALID_INPUT"], "processing instruction target must be an NCName without a namespace prefix")
+            if child.target.lower().startswith("xml") and child.target.lower() != "xml-stylesheet":
+                _fail(ERROR["INVALID_INPUT"], "processing instruction targets beginning with xml are reserved")
             _validate_export_string(child.data, "processing instruction data")
+            if "?>" in child.data:
+                _fail(ERROR["INVALID_INPUT"], "processing instruction data must not contain its terminator")
             child_target = ET.ProcessingInstruction(child.target, child.data)
             frame.target.append(child_target)
             frame.last_child = child_target

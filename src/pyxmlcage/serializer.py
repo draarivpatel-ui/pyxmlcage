@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .config import XmlCageSerializeOptions, merge_serialize_options, normalize_serialize_options
+from .config import XmlCageSerializeOptions, merge_options, merge_serialize_options, normalize_serialize_options
 from .errors import XMLCAGE_ERROR_CODES as ERROR
 from .errors import XmlCageError
 from .model import (
@@ -145,15 +145,34 @@ def serialized_element_name(node: Any) -> Any:
     return _mapping_value(node, "name", "tag", "tagName")
 
 
-def serialized_element_children(node: Any) -> List[Any]:
+def _bounded_iterable_list(iterable: Iterable[Any], limit: int, code: str, message: str) -> List[Any]:
+    output: List[Any] = []
+    for item in iterable:
+        if len(output) >= limit:
+            _fail(code, message, {"limit": limit, "actual": len(output) + 1})
+        output.append(item)
+    return output
+
+
+def serialized_element_children(node: Any, node_limit: int) -> List[Any]:
     if isinstance(node, (XmlElement, XmlDocument)):
-        return list(node.children)
+        return _bounded_iterable_list(
+            node.children,
+            node_limit,
+            ERROR["INVALID_INPUT"],
+            "element children exceed the canonical serialized node bound",
+        )
     assert isinstance(node, Mapping)
     children = node.get("children")
     if children is not None:
         if isinstance(children, (str, bytes)) or not isinstance(children, Iterable):
             _fail(ERROR["INVALID_INPUT"], "element children must be an iterable of XML nodes")
-        return list(children)
+        return _bounded_iterable_list(
+            children,
+            node_limit,
+            ERROR["INVALID_INPUT"],
+            "element children exceed the canonical serialized node bound",
+        )
     content = node.get("content")
     if isinstance(content, str):
         return [content]
@@ -163,21 +182,37 @@ def serialized_element_children(node: Any) -> List[Any]:
     return []
 
 
-def serialized_attributes(node: Any) -> List[Tuple[Any, Any]]:
+def serialized_attributes(node: Any, attribute_limit: int) -> List[Tuple[Any, Any]]:
     if isinstance(node, XmlElement):
-        return list(node.attributes.items())
+        return _bounded_iterable_list(
+            node.attributes.items(),
+            attribute_limit,
+            ERROR["MAX_ATTRIBUTES"],
+            "maximum attributes per element exceeded",
+        )
     assert isinstance(node, Mapping)
     attributes = node.get("attributes")
     if attributes is not None:
         if not isinstance(attributes, Mapping):
             _fail(ERROR["INVALID_INPUT"], "element attributes must be a mapping")
-        return list(attributes.items())
+        return _bounded_iterable_list(
+            attributes.items(),
+            attribute_limit,
+            ERROR["MAX_ATTRIBUTES"],
+            "maximum attributes per element exceeded",
+        )
     attribute_list = node.get("attribute_list", node.get("attributeList"))
     if attribute_list is not None:
         if isinstance(attribute_list, (str, bytes)) or not isinstance(attribute_list, Iterable):
             _fail(ERROR["INVALID_INPUT"], "attribute_list must be an iterable")
+        entries = _bounded_iterable_list(
+            attribute_list,
+            attribute_limit,
+            ERROR["MAX_ATTRIBUTES"],
+            "maximum attributes per element exceeded",
+        )
         output = []
-        for entry in attribute_list:
+        for entry in entries:
             if isinstance(entry, Mapping):
                 output.append((entry.get("name"), entry.get("value")))
             elif hasattr(entry, "name") and hasattr(entry, "value"):
@@ -201,11 +236,11 @@ class _SerializeState:
 
 
 def _reserve_serialized(state: _SerializeState, byte_length: int) -> None:
-    if state.output_length + byte_length > state.options.max_bytes:
+    if state.output_length + byte_length > state.options.max_output_bytes:
         _fail(
             ERROR["MAX_BYTES"],
             "maximum serialized XML byte length exceeded",
-            {"limit": state.options.max_bytes, "actual": state.output_length + byte_length},
+            {"limit": state.options.max_output_bytes, "actual": state.output_length + byte_length},
         )
     state.output_length += byte_length
 
@@ -302,8 +337,10 @@ def _serialize_simple_node(state: _SerializeState, node: Any, node_type: str) ->
             assert isinstance(node, Mapping)
             target = node.get("target")
             data = node.get("data", "")
-        validate_serialized_name(target, state.options, "processing instruction target")
+        target_parts = validate_serialized_name(target, state.options, "processing instruction target")
         assert isinstance(target, str)
+        if target_parts[0] is not None:
+            _fail(ERROR["INVALID_INPUT"], "processing instruction target must be an NCName without a namespace prefix")
         if target.lower().startswith("xml") and target.lower() != "xml-stylesheet":
             _fail(ERROR["INVALID_INPUT"], "processing instruction targets beginning with xml are reserved")
         if not isinstance(data, str):
@@ -352,7 +389,7 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
     state = _SerializeState(normalized)
     if initial_type == "element" and normalized.xml_declaration:
         _serialize_declaration(state, None, True, True)
-    work: List[Dict[str, Any]] = [{"node": input_node, "depth": 0}]
+    work: List[Dict[str, Any]] = [{"node": input_node, "depth": 0, "top_level": True}]
     document_declaration_written = initial_type == "element"
 
     while work:
@@ -374,12 +411,14 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
         if node_type == "document":
             if id(node) in state.active:
                 _fail(ERROR["CYCLE_DETECTED"], "cyclic XML document graph detected")
+            if not item.get("top_level"):
+                _fail(ERROR["INVALID_INPUT"], "document nodes are only valid as the top-level serializer input")
             state.active.add(id(node))
             if not document_declaration_written:
                 declaration = _document_declaration(node)
                 _serialize_declaration(state, declaration, normalized.xml_declaration or declaration is not None, normalized.xml_declaration)
                 document_declaration_written = True
-            children = serialized_element_children(node)
+            children = serialized_element_children(node, normalized.max_output_bytes)
             root = _document_root(node)
             output_children = list(children)
             if root is not None and not any(child is root for child in output_children):
@@ -418,7 +457,7 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
         name = serialized_element_name(node)
         validate_serialized_name(name, normalized, "element")
         assert isinstance(name, str)
-        attributes = serialized_attributes(node)
+        attributes = serialized_attributes(node, normalized.max_attributes_per_element)
         if len(attributes) > normalized.max_attributes_per_element:
             _fail(
                 ERROR["MAX_ATTRIBUTES"],
@@ -444,7 +483,7 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
             _append_serialized(state, " " + attribute_name + '="')
             _append_escaped_serialized(state, attribute_value, True)
             _append_serialized(state, '"')
-        children = serialized_element_children(node)
+        children = serialized_element_children(node, normalized.max_output_bytes)
         state.active.add(id(node))
         if not children:
             state.active.discard(id(node))
@@ -456,7 +495,8 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
             work.append({"node": child, "depth": depth})
 
     output = "".join(state.parts)
-    parse_string_with_options(output, normalized)
+    postvalidation_options = merge_options(normalized, {"max_bytes": normalized.max_output_bytes})
+    parse_string_with_options(output, postvalidation_options)
     return output
 
 

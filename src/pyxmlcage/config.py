@@ -39,6 +39,7 @@ class XmlCageSerializeOptions(XmlCageOptions):
     """Parser policy plus output formatting controls for serialization."""
 
     xml_declaration: bool = False
+    max_output_bytes: int = 1048576
 
 
 _OPTION_FIELDS = tuple(field.name for field in dataclasses.fields(XmlCageOptions))
@@ -127,18 +128,38 @@ def merge_options(base: XmlCageOptions, overrides: Any = None, **keyword_overrid
     return normalize_options(values)
 
 
+def _mapping_from_serialize_options(input_options: Any) -> dict:
+    if isinstance(input_options, XmlCageSerializeOptions):
+        values = _mapping_from_options(input_options)
+        values["xml_declaration"] = input_options.xml_declaration
+        values["max_output_bytes"] = input_options.max_output_bytes
+        return values
+    return _mapping_from_options(input_options)
+
+
 def normalize_serialize_options(input_options: Any = None, **overrides: Any) -> XmlCageSerializeOptions:
-    inherited_xml_declaration = (
-        input_options.xml_declaration if isinstance(input_options, XmlCageSerializeOptions) else False
-    )
-    values = _mapping_from_options(input_options)
+    values = _mapping_from_serialize_options(input_options)
     values.update(overrides)
-    xml_declaration = values.pop("xml_declaration", inherited_xml_declaration)
+    xml_declaration = values.pop("xml_declaration", False)
+    max_output_supplied = "max_output_bytes" in values
+    max_output_bytes = values.pop("max_output_bytes", None)
     if type(xml_declaration) is not bool:
         raise _invalid_options("xml_declaration must be a boolean", "xml_declaration")
     parser_options = normalize_options(values)
+    if not max_output_supplied:
+        max_output_bytes = parser_options.max_bytes
+    if (
+        type(max_output_bytes) is not int
+        or max_output_bytes < 1
+        or max_output_bytes > _UINT32_MAX
+    ):
+        raise _invalid_options("max_output_bytes must be an integer within the supported range", "max_output_bytes")
     parser_values = {key: getattr(parser_options, key) for key in _OPTION_KEYS}
-    return XmlCageSerializeOptions(**parser_values, xml_declaration=xml_declaration)
+    return XmlCageSerializeOptions(
+        **parser_values,
+        xml_declaration=xml_declaration,
+        max_output_bytes=max_output_bytes,
+    )
 
 
 def merge_serialize_options(
@@ -146,7 +167,7 @@ def merge_serialize_options(
     overrides: Any = None,
     **keyword_overrides: Any,
 ) -> XmlCageSerializeOptions:
-    values = _mapping_from_options(base)
+    values = _mapping_from_serialize_options(base)
     if overrides is not None:
         if not isinstance(overrides, Mapping):
             raise _invalid_options("option overrides must be a mapping")

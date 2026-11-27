@@ -12,7 +12,8 @@ nesting reaches the configured depth cap instead of Python recursion. Only the
 five predefined XML entities and validated numeric character references are
 decoded. DTDs, custom entities, XInclude fetching, stylesheet execution, and
 external schema resolution are outside the trust boundary and are blocked as
-data or markup according to policy.
+data or markup according to policy. The standard-library test suite contains
+exactly 804 tests.
 
 ## Publication status
 
@@ -163,7 +164,7 @@ keyword overrides.
 | `allow_xml_stylesheet` | `False` | Permit `xml-stylesheet` as inert data. pyxmlcage never fetches or executes it. |
 | `allow_external_schema_locations` | `False` | Permit external schema locations as inert data. |
 | `proto_policy` | `"reject"` | Reject exact or local `__proto__`, `constructor`, and `prototype` names. Use `"allow"` only for a trusted boundary that needs those literal names. |
-| `max_bytes` | `1048576` | Maximum input or serialized output byte length in UTF-8 bytes. |
+| `max_bytes` | `1048576` | Maximum XML input byte length in UTF-8 bytes. During serialization it is also the default output cap when `max_output_bytes` is not supplied. |
 | `max_depth` | `32` | Maximum element nesting depth, with the root at depth 1. |
 | `max_elements` | `10000` | Maximum element count. |
 | `max_attributes_per_element` | `64` | Maximum attributes on one element. |
@@ -178,7 +179,9 @@ keyword overrides.
 | `max_findings` | `1024` | Maximum audit findings returned. |
 
 Serialization also accepts `xml_declaration=True` to force a UTF-8 XML
-declaration.
+declaration and `max_output_bytes` to cap generated UTF-8 output bytes
+incrementally. When `max_output_bytes` is omitted, serialization uses the
+`max_bytes` value as its output cap for compatibility.
 
 ## Entity and character reference rules
 

@@ -409,6 +409,73 @@ class SerializerBehaviorTests(unittest.TestCase):
         self.assertEqual(output, "<r>&amp;lt;</r>")
         self.assertEqual(parse_safe_xml(output).root.children[0].value, "&lt;")
 
+    def test_max_output_bytes_is_enforced_incrementally(self):
+        node = {"name": "root", "children": ["x" * 100]}
+        error = assert_raises_code(
+            self,
+            ERROR["MAX_BYTES"],
+            serialize_safe_xml,
+            node,
+            {"max_bytes": 1000, "max_output_bytes": 20},
+        )
+        self.assertEqual(error.details["limit"], 20)
+
+    def test_explicit_max_output_bytes_can_exceed_input_byte_cap(self):
+        node = {"name": "r", "children": ["x" * 30]}
+        output = serialize_safe_xml(node, {"max_bytes": 10, "max_output_bytes": 100})
+        self.assertEqual(output, "<r>" + "x" * 30 + "</r>")
+
+    def test_invalid_max_output_bytes_rejected(self):
+        for value in (0, -1, True, "20"):
+            with self.subTest(value=value):
+                assert_raises_code(
+                    self,
+                    ERROR["INVALID_OPTIONS"],
+                    serialize_safe_xml,
+                    {"name": "r"},
+                    {"max_output_bytes": value},
+                )
+
+    def test_infinite_empty_text_iterable_is_bounded(self):
+        def infinite_empty_text():
+            while True:
+                yield ""
+
+        assert_raises_code(
+            self,
+            ERROR["INVALID_INPUT"],
+            serialize_safe_xml,
+            {"name": "r", "children": infinite_empty_text()},
+            {"max_output_bytes": 64},
+        )
+
+    def test_infinite_attribute_iterable_is_bounded(self):
+        def infinite_attributes():
+            while True:
+                yield {"name": "a", "value": "v"}
+
+        assert_raises_code(
+            self,
+            ERROR["MAX_ATTRIBUTES"],
+            serialize_safe_xml,
+            {"name": "r", "attribute_list": infinite_attributes()},
+            {"max_attributes_per_element": 4},
+        )
+
+    def test_nested_document_node_rejected(self):
+        node = {"name": "r", "children": [{"type": "document", "root": {"name": "x"}, "children": [{"name": "x"}]}]}
+        assert_raises_code(self, ERROR["INVALID_INPUT"], serialize_safe_xml, node)
+
+    def test_processing_instruction_target_with_colon_rejected(self):
+        node = {"name": "r", "children": [{"type": "processing-instruction", "target": "a:b", "data": "x"}]}
+        assert_raises_code(
+            self,
+            ERROR["INVALID_INPUT"],
+            serialize_safe_xml,
+            node,
+            {"allow_processing_instructions": True},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

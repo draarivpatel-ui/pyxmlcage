@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tracemalloc
 import unittest
 import xml.etree.ElementTree as ET
 import xml.parsers.expat as expat_module
@@ -342,6 +343,36 @@ class ElementTreeBridgeTests(unittest.TestCase):
         from pyxmlcage import XmlElement
 
         assert_raises_code(self, ERROR["INVALID_INPUT"], to_element_tree, XmlElement("r", {}, ["\x01"]))
+
+    def test_cyclic_manual_tree_rejected(self):
+        from pyxmlcage import XmlElement
+
+        root = XmlElement("a")
+        child = XmlElement("b")
+        root.children.append(child)
+        child.children.append(root)
+        assert_raises_code(self, ERROR["CYCLE_DETECTED"], to_element_tree, root)
+
+    def test_invalid_manual_element_and_attribute_names_rejected(self):
+        from pyxmlcage import XmlElement
+
+        assert_raises_code(self, ERROR["INVALID_INPUT"], to_element_tree, XmlElement("1a"))
+        assert_raises_code(self, ERROR["INVALID_INPUT"], to_element_tree, XmlElement("r", {"1a": "v"}))
+        assert_raises_code(self, ERROR["INVALID_INPUT"], to_element_tree, XmlElement("p:r"))
+
+    def test_oversized_bytearray_and_memoryview_rejected_before_copying(self):
+        from pyxmlcage import parse_safe_xml_bytes as parse_bytes
+
+        for make_input in (lambda data: data, lambda data: memoryview(data)):
+            with self.subTest(make_input=make_input):
+                data = bytearray(b"x" * (1024 * 1024))
+                tracemalloc.start()
+                try:
+                    assert_raises_code(self, ERROR["MAX_BYTES"], parse_bytes, make_input(data), {"max_bytes": 1})
+                    _current, peak = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                self.assertLess(peak, 256 * 1024)
 
 
 if __name__ == "__main__":

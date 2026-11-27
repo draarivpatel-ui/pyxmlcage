@@ -385,6 +385,15 @@ class ParserBehaviorTests(unittest.TestCase):
         self.assertEqual(report.stats.cdata_sections, 1)
         self.assertGreater(report.stats.bytes, 0)
 
+    def test_processing_instruction_target_with_colon_is_rejected(self):
+        for xml in ("<?a:b data?><r/>", "<r><?pi:data?></r>"):
+            with self.subTest(xml=xml):
+                assert_report_has_code(
+                    self,
+                    audit_xml(xml, {"allow_processing_instructions": True}),
+                    ERROR["MALFORMED_XML"],
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
