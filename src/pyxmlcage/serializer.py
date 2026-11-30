@@ -135,6 +135,10 @@ def serialized_type_of(node: Any) -> Optional[str]:
         return "document"
     if "value" in node:
         return "text"
+    if explicit is None and any(key in node for key in
+                                ("children", "attributes", "attribute_list", "attributeList", "text", "content")):
+        _fail(ERROR["INVALID_INPUT"],
+              "element mapping is missing a name; provide 'name', 'tag', or 'tagName'")
     return None
 
 
@@ -142,6 +146,9 @@ def serialized_element_name(node: Any) -> Any:
     if isinstance(node, XmlElement):
         return node.name
     assert isinstance(node, Mapping)
+    if not any(key in node for key in ("name", "tag", "tagName")):
+        _fail(ERROR["INVALID_INPUT"],
+              "element mapping is missing a name; provide 'name', 'tag', or 'tagName'")
     return _mapping_value(node, "name", "tag", "tagName")
 
 
@@ -166,7 +173,7 @@ def serialized_element_children(node: Any, node_limit: int) -> List[Any]:
     children = node.get("children")
     if children is not None:
         if isinstance(children, (str, bytes)) or not isinstance(children, Iterable):
-            _fail(ERROR["INVALID_INPUT"], "element children must be an iterable of XML nodes")
+            _fail(ERROR["INVALID_INPUT"], "element children must be an iterable of XML nodes; non-null 'children' takes precedence over 'content' and 'text'")
         return _bounded_iterable_list(
             children,
             node_limit,
@@ -479,7 +486,9 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
                 _fail(ERROR["DUPLICATE_ATTRIBUTE"], "duplicate attribute on serialized element", {"attribute": attribute_name})
             seen.add(attribute_name)
             if not isinstance(attribute_value, str):
-                _fail(ERROR["INVALID_INPUT"], "attribute values must be strings", {"attribute": attribute_name})
+                _fail(ERROR["INVALID_INPUT"],
+                      "attribute %r value must be a string (got %s)" % (attribute_name, type(attribute_value).__name__),
+                      {"attribute": attribute_name})
             _append_serialized(state, " " + attribute_name + '="')
             _append_escaped_serialized(state, attribute_value, True)
             _append_serialized(state, '"')

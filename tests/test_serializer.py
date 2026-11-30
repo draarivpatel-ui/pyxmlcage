@@ -479,3 +479,50 @@ class SerializerBehaviorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MappingDiagnosticsTests(unittest.TestCase):
+    def test_missing_element_name_is_actionable(self):
+        from pyxmlcage import XmlCageError
+        for node in ({"type": "element"}, {"children": []},
+                     {"attributes": {}}, {"text": "hello"}):
+            with self.subTest(node=node), self.assertRaises(XmlCageError) as caught:
+                serialize_safe_xml(node)
+            self.assertEqual(caught.exception.code, ERROR["INVALID_INPUT"])
+            self.assertIn("missing a name", str(caught.exception))
+            self.assertIn("tagName", str(caught.exception))
+
+    def test_attribute_error_identifies_name_and_type(self):
+        from pyxmlcage import XmlCageError
+        for value in (1, None, [], {}):
+            with self.subTest(value=value), self.assertRaises(XmlCageError) as caught:
+                serialize_safe_xml({"name": "root", "attributes": {"count": value}})
+            self.assertEqual(caught.exception.code, ERROR["INVALID_INPUT"])
+            self.assertIn("count", str(caught.exception))
+            self.assertIn(type(value).__name__, str(caught.exception))
+
+    def test_invalid_children_explains_ignored_fallbacks(self):
+        from pyxmlcage import XmlCageError
+        with self.assertRaises(XmlCageError) as caught:
+            serialize_safe_xml({"name": "root", "children": "wrong", "text": "fallback"})
+        self.assertEqual(caught.exception.code, ERROR["INVALID_INPUT"])
+        self.assertIn("takes precedence", str(caught.exception))
+
+    def test_children_precedence_preserves_accepted_shapes(self):
+        for key in ("name", "tag", "tagName"):
+            with self.subTest(key=key):
+                self.assertEqual(serialize_safe_xml({key: "root", "children": ["chosen"],
+                    "content": "ignored", "text": "ignored"}), "<root>chosen</root>")
+                self.assertEqual(serialize_safe_xml({key: "root", "children": [],
+                    "content": "ignored", "text": "ignored"}), "<root/>")
+
+    def test_null_children_falls_back_to_content_then_text(self):
+        self.assertEqual(serialize_safe_xml({"name": "root", "children": None,
+            "content": "chosen", "text": "ignored"}), "<root>chosen</root>")
+        self.assertEqual(serialize_safe_xml({"name": "root", "children": None,
+            "text": "chosen"}), "<root>chosen</root>")
+
+    def test_valid_namespaced_string_attributes_are_unchanged(self):
+        self.assertEqual(serialize_safe_xml({"name": "p:root", "attributes": {
+            "xmlns:p": "urn:example", "p:count": "1"}}),
+            '<p:root xmlns:p="urn:example" p:count="1"/>')
