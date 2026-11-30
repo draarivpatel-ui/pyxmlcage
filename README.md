@@ -274,6 +274,14 @@ xml = serialize_safe_xml({
 })
 ```
 
+Mapping elements require `name`, `tag`, or `tagName`; attribute values must be
+strings (they are never coerced). For compatibility, a non-null `children`
+field takes precedence over `content` and `text`, even when `children` is an
+empty iterable. Otherwise a string `content` takes precedence over a string
+`text`. Extra fallback fields are ignored, not combined into mixed content;
+use the ordered `children` list to represent mixed text and elements. Invalid
+`children` still raises `XMLCAGE_INVALID_INPUT` rather than using a fallback.
+
 ## Deliberate non-goals
 
 `pyxmlcage` is not a validating XML parser, XPath engine, XSLT processor, XML
