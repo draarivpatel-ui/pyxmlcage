@@ -26,6 +26,8 @@ from .model import (
 XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
 XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/"
 XINCLUDE_NAMESPACE = "http://www.w3.org/2001/XInclude"
+# libxml2 still processes the 2003 draft namespace, so it is treated the same.
+XINCLUDE_NAMESPACES = frozenset((XINCLUDE_NAMESPACE, "http://www.w3.org/2003/XInclude"))
 XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance"
 DANGEROUS_NAMES = frozenset(("__proto__", "constructor", "prototype"))
 MAX_CHARREF_DIGITS = 64
@@ -1046,7 +1048,7 @@ def _parse_start_tag(ctx: _Context) -> Dict[str, Any]:
         namespace_uri = _resolve_element_namespace(ctx, parts, name_position)
         _resolve_attribute_namespaces(ctx, attributes)
         _check_external_schema_attributes_resolved(ctx, attributes)
-        if not ctx.options.allow_xinclude and namespace_uri == XINCLUDE_NAMESPACE:
+        if not ctx.options.allow_xinclude and namespace_uri in XINCLUDE_NAMESPACES:
             _fail(
                 ERROR["XINCLUDE_FORBIDDEN"],
                 "XInclude elements are forbidden by the XML security policy",
