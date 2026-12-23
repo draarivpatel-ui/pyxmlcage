@@ -1321,8 +1321,8 @@ def _parse_text_node(ctx: _Context) -> XmlText:
     end = ctx.text.find("<", position)
     if end == -1:
         end = len(ctx.text)
-    cdata_terminator = ctx.text.find("]]>", position)
-    if cdata_terminator != -1 and cdata_terminator < end:
+    cdata_terminator = ctx.text.find("]]>", position, end)
+    if cdata_terminator != -1:
         _fail(
             ERROR["MALFORMED_XML"],
             "CDATA terminator sequence is forbidden in ordinary text",

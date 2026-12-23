@@ -319,6 +319,15 @@ class ResourceAndStatsBehaviorTests(unittest.TestCase):
         report = audit_xml('<r a="&amp;&amp;"/>', {"max_expanded_text_bytes": 1})
         assert_report_has_code(self, report, ERROR["MAX_EXPANDED_TEXT_BYTES"])
 
+    def test_many_text_nodes_before_large_tail_parse_in_linear_time(self):
+        import time
+
+        xml = "<r>" + "a<b/>" * 9000 + "</r><!--" + "x" * 900000 + "-->"
+        started = time.perf_counter()
+        document = parse_safe_xml(xml)
+        self.assertEqual(len(document.root.children), 18000)
+        self.assertLess(time.perf_counter() - started, 3.0)
+
     def test_exact_default_size_small_document_accepted(self):
         report = audit_xml("<r/>", {"max_bytes": 4})
         self.assertTrue(report.safe, ",".join(finding_codes(report)))
