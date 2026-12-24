@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from .errors import XMLCAGE_ERROR_CODES as ERROR
 from .errors import XmlCageError
@@ -48,19 +48,33 @@ def _validate_export_namespace(value: Optional[str], label: str) -> None:
             _fail(ERROR["INVALID_INPUT"], label + " contains whitespace, a control character, or markup")
 
 
-def _make_et_element(source: XmlElement) -> ET.Element:
+def _namespace_scope(source: XmlElement, scope: Dict[str, str]) -> Dict[str, str]:
+    """Add the declarations written on ``source`` to the inherited prefix map."""
+    declared = {
+        name[6:]: value for name, value in source.attributes.items()
+        if isinstance(name, str) and (name == "xmlns" or name.startswith("xmlns:"))
+    }
+    return dict(scope, **declared) if declared else scope
+
+
+def _make_et_element(source: XmlElement, scope: Dict[str, str]) -> ET.Element:
     _validate_export_string(source.name, "element name")
     _validate_export_name(source.name, "element name")
     _validate_export_namespace(source.namespace_uri, "element namespace URI")
     element_parts = split_qname(source.name)
     element_namespace = source.namespace_uri
+    if element_parts[0] != source.prefix:
+        # A rename changed the prefix, so namespace_uri belongs to the old one.
+        # Resolve the new prefix as a reader of the serialized XML would.
+        element_namespace = scope.get(element_parts[0] or "") or None
     if element_parts is not None and element_parts[0] == "xml" and element_namespace is None:
         element_namespace = XML_NAMESPACE
     if element_parts is not None and element_parts[0] is not None and element_namespace is None:
         _fail(ERROR["INVALID_INPUT"], "prefixed element name has no namespace URI in the validated tree")
     if source.local_name is not None and not is_ncname(source.local_name):
         _fail(ERROR["INVALID_INPUT"], "element local name is not a valid XML NCName")
-    tag = _clark_name(element_namespace, source.local_name, source.name)
+    # ``name`` is what the serializer writes. ``local_name`` is stale after a rename.
+    tag = _clark_name(element_namespace, element_parts[1], source.name)
     target = ET.Element(tag)
     metadata = {attribute.name: attribute for attribute in source.attribute_list}
     seen_attribute_keys = set()
@@ -91,11 +105,12 @@ def _make_et_element(source: XmlElement) -> ET.Element:
 
 
 class _Frame:
-    __slots__ = ("source", "target", "index", "last_child")
+    __slots__ = ("source", "target", "scope", "index", "last_child")
 
-    def __init__(self, source: XmlElement, target: ET.Element) -> None:
+    def __init__(self, source: XmlElement, target: ET.Element, scope: Dict[str, str]) -> None:
         self.source = source
         self.target = target
+        self.scope = scope
         self.index = 0
         self.last_child: Optional[ET.Element] = None
 
@@ -131,8 +146,9 @@ def to_element_tree(document: object) -> ET.Element:
     else:
         _fail(ERROR["INVALID_INPUT"], "to_element_tree expects an XmlDocument or XmlElement")
 
-    root_target = _make_et_element(source_root)
-    stack: List[_Frame] = [_Frame(source_root, root_target)]
+    root_scope = _namespace_scope(source_root, {})
+    root_target = _make_et_element(source_root, root_scope)
+    stack: List[_Frame] = [_Frame(source_root, root_target, root_scope)]
     active = {id(source_root)}
     while stack:
         frame = stack[-1]
@@ -152,11 +168,12 @@ def to_element_tree(document: object) -> ET.Element:
         if isinstance(child, XmlElement):
             if id(child) in active:
                 _fail(ERROR["CYCLE_DETECTED"], "cyclic XML element graph detected")
-            child_target = _make_et_element(child)
+            child_scope = _namespace_scope(child, frame.scope)
+            child_target = _make_et_element(child, child_scope)
             frame.target.append(child_target)
             frame.last_child = child_target
             active.add(id(child))
-            stack.append(_Frame(child, child_target))
+            stack.append(_Frame(child, child_target, child_scope))
             continue
         if isinstance(child, XmlComment):
             _validate_export_string(child.value, "comment value")

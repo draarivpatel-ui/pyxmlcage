@@ -99,7 +99,7 @@ class RepositoryHygieneTests(unittest.TestCase):
     def test_pyproject_identity_and_python_floor(self):
         content = read_text_file("pyproject.toml")
         self.assertIn('name = "pyxmlcage"', content)
-        self.assertIn('version = "1.0.0"', content)
+        self.assertIn('version = "1.1.0"', content)
         self.assertIn('requires-python = ">=3.9"', content)
         self.assertIn('license = "MIT"', content)
         self.assertIn("dependencies = []", content)
