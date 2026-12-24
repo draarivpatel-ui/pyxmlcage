@@ -196,11 +196,15 @@ class ApiAndCageTests(unittest.TestCase):
 
 
 class ExpatDifferentialTests(unittest.TestCase):
-    pass
+    def test_prefix_binding_does_not_leak_to_siblings(self):
+        xml = '<r><a xmlns:p="urn:local"><p:item/></a><p:item/></r>'
+        with self.assertRaises(expat_module.ExpatError):
+            expat_shape(xml)
+        assert_report_has_code(self, audit_xml(xml), ERROR["MALFORMED_XML"])
 
 
 def expat_shape(xml):
-    parser = expat_module.ParserCreate(namespace_separator="}")
+    parser = expat_module.ParserCreate(namespace_separator=" ")
     events = []
     parser.StartElementHandler = lambda name, attrs: events.append(("start", name, dict(sorted(attrs.items()))))
     parser.EndElementHandler = lambda name: events.append(("end", name))
@@ -224,7 +228,7 @@ def cage_shape(xml):
 
     def element_key(element):
         if element.namespace_uri:
-            return element.namespace_uri + "}" + element.local_name
+            return element.namespace_uri + " " + element.local_name
         return element.name
 
     def attrs_key(element):
@@ -232,7 +236,7 @@ def cage_shape(xml):
         for attribute in element.attribute_list:
             if attribute.name == "xmlns" or attribute.name.startswith("xmlns:"):
                 continue
-            key = attribute.namespace_uri + "}" + attribute.local_name if attribute.namespace_uri else attribute.name
+            key = attribute.namespace_uri + " " + attribute.local_name if attribute.namespace_uri else attribute.name
             attrs[key] = attribute.value
         return dict(sorted(attrs.items()))
 
@@ -254,6 +258,9 @@ def cage_shape(xml):
     return coalesce_text_events(events)
 
 safe_fixture_xmls = [
+    '<r xmlns="urn:outer"><a xmlns=""><b xmlns="urn:inner"/><c/></a><d/></r>',
+    '<p:r xmlns:p="urn:a"><p:x xmlns:p="urn:b" p:id="1"><p:y/></p:x><p:z p:id="2"/></p:r>',
+    '<r xmlns="urn:default" xml:lang="en" lang="local"><a xml:lang="fr"/><b xml:lang=""/></r>',
     "<r/>",
     "<r>text</r>",
     "<r a=\"1\"/>",
