@@ -99,7 +99,7 @@ class RepositoryHygieneTests(unittest.TestCase):
     def test_pyproject_identity_and_python_floor(self):
         content = read_text_file("pyproject.toml")
         self.assertIn('name = "pyxmlcage"', content)
-        self.assertIn('version = "1.1.0"', content)
+        self.assertIn('version = "1.1.1"', content)
         self.assertIn('requires-python = ">=3.9"', content)
         self.assertIn('license = "MIT"', content)
         self.assertIn("dependencies = []", content)
@@ -137,7 +137,7 @@ class RepositoryHygieneTests(unittest.TestCase):
 
     def test_readme_threat_model_and_codes(self):
         content = read_text_file("README.md")
-        for required in ("## Threat model", "## Quick start", "## Finding codes", "## Publication status", "CWE-611", "CWE-776", "xsi:schemaLocation", "xml-stylesheet"):
+        for required in ("## Threat model", "## Install", "## Quick start", "## Finding codes", "CWE-611", "CWE-776", "xsi:schemaLocation", "xml-stylesheet"):
             self.assertIn(required, content)
         self.assertGreaterEqual(content.count("`XMLCAGE_"), 30)
 

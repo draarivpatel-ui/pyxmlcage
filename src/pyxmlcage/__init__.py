@@ -1,7 +1,7 @@
 """pyxmlcage: a zero-dependency XML security parser, auditor, and serializer."""
 from __future__ import annotations
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 XMLCAGE_VERSION = __version__
 
 from .bridge import to_element_tree

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyxmlcage"
-version = "1.1.0"
+version = "1.1.1"
 description = "Zero-dependency XML 1.0 security parser, pre-parse threat auditor, safe serializer, and ElementTree bridge"
 readme = "README.md"
 requires-python = ">=3.9"

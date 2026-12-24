@@ -2,7 +2,7 @@
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/draarivpatel-ui/pyxmlcage/badge)](https://scorecard.dev/viewer/?uri=github.com/draarivpatel-ui/pyxmlcage)
 
-`pyxmlcage` is a production-grade, zero-runtime-dependency Python 3.9+ XML 1.0
+`pyxmlcage` is a zero-runtime-dependency Python 3.9+ XML 1.0
 security parser, pre-parse threat auditor, safe serializer, and safe
 `xml.etree.ElementTree` bridge. It is built for services that accept SAML,
 SOAP, RSS, Atom, SVG, configuration XML, or workflow payloads and must not
@@ -16,22 +16,13 @@ decoded. DTDs, custom entities, XInclude fetching, stylesheet execution, and
 external schema resolution are outside the trust boundary and are blocked as
 data or markup according to policy.
 
-## Publication status
-
-`pyxmlcage` is prepared for PyPI but is not installable from PyPI until the
-first trusted-release workflow is run. The exact package name was checked as
-unclaimed before release preparation. Until then, install from a source
-checkout:
-
-```bash
-python3 -m pip install .
-```
-
-After publication:
+## Install
 
 ```bash
 python3 -m pip install pyxmlcage
 ```
+
+For a source checkout, use `python3 -m pip install .`.
 
 ## Threat model
 
