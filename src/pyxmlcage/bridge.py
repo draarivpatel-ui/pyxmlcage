@@ -91,6 +91,8 @@ def _make_et_element(source: XmlElement, scope: Dict[str, str]) -> ET.Element:
         if not is_ncname(local_name):
             _fail(ERROR["INVALID_INPUT"], "attribute local name is not a valid XML NCName")
         name_parts = split_qname(name)
+        if name_parts[0] is not None and namespace_uri is None:
+            namespace_uri = scope.get(name_parts[0]) or None
         if name_parts is not None and name_parts[0] == "xml" and namespace_uri is None:
             namespace_uri = XML_NAMESPACE
         if name_parts is not None and name_parts[0] is not None and namespace_uri is None:

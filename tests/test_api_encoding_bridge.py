@@ -287,6 +287,11 @@ register(ExpatDifferentialTests, "expat_differential", safe_fixture_xmls, differ
 
 
 class ElementTreeBridgeTests(unittest.TestCase):
+    def test_added_attribute_uses_inherited_namespace(self):
+        document = parse_safe_xml('<r xmlns:p="urn:items"><item/></r>')
+        document.root.children[0].attributes["p:id"] = "42"
+        self.assertEqual(to_element_tree(document)[0].attrib, {"{urn:items}id": "42"})
+
     def test_simple_element_and_attributes(self):
         root = to_element_tree(parse_safe_xml('<r a="1" b="2">text</r>'))
         self.assertIsInstance(root, ET.Element)
