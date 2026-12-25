@@ -34,5 +34,16 @@ class RoundTripTests(unittest.TestCase):
                 export(document)
 
 
+class NamespaceEditTests(unittest.TestCase):
+    def test_changed_declarations_apply_to_descendants(self):
+        document = parse_safe_xml('<r xmlns="old" xmlns:p="one"><p:item p:id="42" id="1"/></r>')
+        document.root.attributes.update({"xmlns": "new", "xmlns:p": "two"})
+        root = to_element_tree(document)
+        expected = ET.fromstring(serialize_safe_xml(document))
+        self.assertEqual(root.tag, expected.tag)
+        self.assertEqual(root[0].tag, expected[0].tag)
+        self.assertEqual(root[0].attrib, expected[0].attrib)
+
+
 if __name__ == "__main__":
     unittest.main()

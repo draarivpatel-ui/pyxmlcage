@@ -60,17 +60,16 @@ def _namespace_scope(source: XmlElement, scope: Dict[str, str]) -> Dict[str, str
 def _make_et_element(source: XmlElement, scope: Dict[str, str]) -> ET.Element:
     _validate_export_string(source.name, "element name")
     _validate_export_name(source.name, "element name")
-    _validate_export_namespace(source.namespace_uri, "element namespace URI")
     element_parts = split_qname(source.name)
     element_namespace = source.namespace_uri
-    if element_parts[0] != source.prefix:
-        # A rename changed the prefix, so namespace_uri belongs to the old one.
-        # Resolve the new prefix as a reader of the serialized XML would.
+    # Current declarations take precedence over metadata from parsing.
+    if (element_parts[0] or "") in scope or element_parts[0] != source.prefix:
         element_namespace = scope.get(element_parts[0] or "") or None
     if element_parts is not None and element_parts[0] == "xml" and element_namespace is None:
         element_namespace = XML_NAMESPACE
     if element_parts is not None and element_parts[0] is not None and element_namespace is None:
         _fail(ERROR["INVALID_INPUT"], "prefixed element name has no namespace URI in the validated tree")
+    _validate_export_namespace(element_namespace, "element namespace URI")
     if source.local_name is not None and not is_ncname(source.local_name):
         _fail(ERROR["INVALID_INPUT"], "element local name is not a valid XML NCName")
     # ``name`` is what the serializer writes. ``local_name`` is stale after a rename.
@@ -91,7 +90,7 @@ def _make_et_element(source: XmlElement, scope: Dict[str, str]) -> ET.Element:
         if not is_ncname(local_name):
             _fail(ERROR["INVALID_INPUT"], "attribute local name is not a valid XML NCName")
         name_parts = split_qname(name)
-        if name_parts[0] is not None and namespace_uri is None:
+        if name_parts[0] is not None and name_parts[0] in scope:
             namespace_uri = scope.get(name_parts[0]) or None
         if name_parts is not None and name_parts[0] == "xml" and namespace_uri is None:
             namespace_uri = XML_NAMESPACE
