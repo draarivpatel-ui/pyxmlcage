@@ -47,12 +47,12 @@ def add_generated_test(cls, label, function):
     setattr(cls, name, function)
 
 
-def generate_cases(cls, prefix, cases, body):
+def register(cls, prefix, cases, body):
     for index, case in enumerate(cases):
+        label = case[0] if isinstance(case, tuple) else str(case)
         def test(self, case=case):
             body(self, case)
-        label = "%s_%03d_%s" % (prefix, index, case[0] if isinstance(case, tuple) else case)
-        add_generated_test(cls, label, test)
+        add_generated_test(cls, "%s_%03d_%s" % (prefix, index, label), test)
 
 
 def cli_env():

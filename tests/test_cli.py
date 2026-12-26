@@ -5,15 +5,7 @@ import os
 import stat
 import unittest
 
-from helpers import TempDirTestCase, add_generated_test, run_cli
-
-
-def register(cls, prefix, cases, body):
-    for index, case in enumerate(cases):
-        label = case[0] if isinstance(case, tuple) else str(case)
-        def test(self, case=case):
-            body(self, case)
-        add_generated_test(cls, "%s_%03d_%s" % (prefix, index, label), test)
+from helpers import TempDirTestCase, register, run_cli
 
 
 class CliArgumentMatrixTests(TempDirTestCase):

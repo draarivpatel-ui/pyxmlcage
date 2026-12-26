@@ -9,15 +9,7 @@ from pyxmlcage import XMLCAGE_ERROR_CODES as ERROR
 from pyxmlcage import XmlCage, XmlCageError, XmlCageOptions, create_xml_cage
 from pyxmlcage import audit_xml, assert_safe_xml, parse_safe_xml, parse_safe_xml_bytes, serialize_safe_xml, to_element_tree
 
-from helpers import add_generated_test, assert_raises_code, assert_report_has_code, finding_codes, nested_xml
-
-
-def register(cls, prefix, cases, body):
-    for index, case in enumerate(cases):
-        label = case[0] if isinstance(case, tuple) else str(case)
-        def test(self, case=case):
-            body(self, case)
-        add_generated_test(cls, "%s_%03d_%s" % (prefix, index, label), test)
+from helpers import register, assert_raises_code, assert_report_has_code, finding_codes, nested_xml
 
 
 class ByteInputMatrixTests(unittest.TestCase):
