@@ -509,9 +509,5 @@ def serialize_safe_xml(input_node: Any, options: Any = None, **overrides: Any) -
     return output
 
 
-class _XmlCageSerializerApi:
-    """Small namespace used by XmlCage without exposing module internals."""
-
-
 def serialize_with_base(base_options: Any, value: Any, overrides: Any = None, **keyword_overrides: Any) -> str:
     return serialize_safe_xml(value, merge_serialize_options(base_options, overrides, **keyword_overrides))
