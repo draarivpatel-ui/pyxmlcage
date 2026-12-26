@@ -54,6 +54,10 @@ def _namespace_scope(source: XmlElement, scope: Dict[str, str]) -> Dict[str, str
         name[6:]: value for name, value in source.attributes.items()
         if isinstance(name, str) and (name == "xmlns" or name.startswith("xmlns:"))
     }
+    for prefix, uri in declared.items():
+        # The same declarations are refused when a document is parsed or written.
+        if prefix == "xmlns" or uri == XMLNS_NAMESPACE or (prefix == "xml") != (uri == XML_NAMESPACE):
+            _fail(ERROR["MALFORMED_XML"], "a namespace declaration uses a reserved prefix or namespace")
     return dict(scope, **declared) if declared else scope
 
 
