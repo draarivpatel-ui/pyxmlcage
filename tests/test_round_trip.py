@@ -34,5 +34,29 @@ class RoundTripTests(unittest.TestCase):
                 export(document)
 
 
+class NamespaceEditTests(unittest.TestCase):
+    def test_changed_declarations_apply_to_descendants(self):
+        document = parse_safe_xml('<r xmlns="old" xmlns:p="one"><p:item p:id="42" id="1"/></r>')
+        document.root.attributes.update({"xmlns": "new", "xmlns:p": "two"})
+        root = to_element_tree(document)
+        expected = ET.fromstring(serialize_safe_xml(document))
+        self.assertEqual(root.tag, expected.tag)
+        self.assertEqual(root[0].tag, expected[0].tag)
+        self.assertEqual(root[0].attrib, expected[0].attrib)
+
+    def test_reserved_declarations_are_refused_like_in_the_serializer(self):
+        reserved = "http://www.w3.org/XML/1998/namespace"
+        for name, uri in [("xmlns:xml", "urn:other"), ("xmlns:xmlns", "urn:other"), ("xmlns:p", reserved),
+                          ("xmlns", reserved), ("xmlns:p", "http://www.w3.org/2000/xmlns/")]:
+            document = parse_safe_xml('<r xml:lang="en" xmlns:p="one"><p:item/></r>')
+            document.root.attributes[name] = uri
+            for export in (serialize_safe_xml, to_element_tree):
+                with self.subTest(name=name, uri=uri, export=export.__name__), self.assertRaises(XmlCageError) as caught:
+                    export(document)
+                self.assertEqual(caught.exception.code, "XMLCAGE_MALFORMED_XML")
+        document = parse_safe_xml('<r xmlns:xml="%s" xml:lang="en"/>' % reserved)
+        self.assertEqual(to_element_tree(document).attrib, {"{%s}lang" % reserved: "en"})
+
+
 if __name__ == "__main__":
     unittest.main()
