@@ -185,6 +185,7 @@ class CliBehaviorTests(TempDirTestCase):
         result = run_cli(["audit", str(link)])
         self.assertEqual(result.returncode, 2)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO support required")
     def test_fifo_rejected_without_blocking(self):
         fifo = self.tempdir / "input.fifo"
         os.mkfifo(str(fifo))
