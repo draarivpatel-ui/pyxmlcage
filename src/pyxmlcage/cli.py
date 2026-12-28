@@ -152,7 +152,8 @@ def _read_input(input_path: str, max_bytes: int) -> Tuple[bool, int, Optional[by
     if input_path == "-":
         return _read_all_from_fd(0, max_bytes)
 
-    flags = os.O_RDONLY
+    # Without O_BINARY Windows changes line ends and stops at the byte 0x1A.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     if hasattr(os, "O_NONBLOCK"):
