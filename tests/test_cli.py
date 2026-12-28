@@ -49,12 +49,12 @@ class CliBehaviorTests(TempDirTestCase):
     def test_version(self):
         result = run_cli(["--version"])
         self.assertEqual(result.returncode, 0)
-        self.assertIn(b"pyxmlcage 1.1.2", result.stdout)
+        self.assertIn(b"pyxmlcage 1.1.3", result.stdout)
 
     def test_short_version(self):
         result = run_cli(["-v"])
         self.assertEqual(result.returncode, 0)
-        self.assertIn(b"pyxmlcage 1.1.2", result.stdout)
+        self.assertIn(b"pyxmlcage 1.1.3", result.stdout)
 
     def test_help(self):
         result = run_cli(["--help"])

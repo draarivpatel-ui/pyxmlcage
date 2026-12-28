@@ -173,7 +173,7 @@ class ApiAndCageTests(unittest.TestCase):
     def test_module_exports_version_and_error_codes(self):
         import pyxmlcage
 
-        self.assertEqual(pyxmlcage.__version__, "1.1.2")
+        self.assertEqual(pyxmlcage.__version__, "1.1.3")
         self.assertGreaterEqual(len(pyxmlcage.XMLCAGE_ERROR_CODES), 30)
         for name in ("audit_xml", "assert_safe_xml", "parse_safe_xml", "parse_safe_xml_bytes", "serialize_safe_xml", "to_element_tree", "XmlCage"):
             self.assertTrue(hasattr(pyxmlcage, name), name)

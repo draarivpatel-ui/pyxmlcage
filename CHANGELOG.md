@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.3 - 2026-12-28
 
 - `pyxmlcage audit` opens the input file as bytes on Windows. Without `O_BINARY` Windows reads it as text, which changes line ends and stops at the byte 0x1A, so bytes after that byte were never audited and the reported byte count could be lower than the file size.
 
